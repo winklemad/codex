@@ -190,6 +190,11 @@ export class CodexExec {
       child.kill();
       throw new Error("Child process has no stdin");
     }
+    // The child can exit before draining stdin (for example when it rejects the
+    // request during startup). Writing a large prompt into the closed pipe then
+    // emits EPIPE on stdin, which crashes the process if left unhandled. Swallow
+    // it here; the real failure still surfaces via stderr and the exit code.
+    child.stdin.on("error", () => {});
     child.stdin.write(args.input);
     child.stdin.end();
 

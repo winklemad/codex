@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { PassThrough } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
 
 import { describe, expect, it } from "@jest/globals";
 
@@ -68,6 +68,54 @@ describe("CodexExec", () => {
     if (result.status === "rejected") {
       expect(result.error).toBeInstanceOf(Error);
       expect(result.error.message).toMatch(/Codex Exec exited/);
+    }
+  });
+
+  it("does not crash when writing the prompt to stdin fails", async () => {
+    const { CodexExec } = await import("../src/exec");
+    spawnMock.mockClear();
+
+    // A child that exits before draining stdin makes the pending write emit
+    // EPIPE on stdin, as happens with a large prompt written into a closed pipe.
+    const erroringStdin = new Writable({
+      write(_chunk, _encoding, callback) {
+        callback(new Error("write EPIPE"));
+      },
+    });
+    const child = new FakeChildProcess();
+    child.stdin = erroringStdin as unknown as PassThrough;
+    spawnMock.mockReturnValue(child as unknown as child_process.ChildProcess);
+
+    setImmediate(() => {
+      child.stderr.write("boom");
+      child.emit("exit", 1, null);
+      setImmediate(() => {
+        child.stdout.end();
+        child.stderr.end();
+      });
+    });
+
+    const exec = new CodexExec("codex");
+    const runPromise = (async () => {
+      for await (const _ of exec.run({ input: "x".repeat(100_000) })) {
+        // no-op
+      }
+    })().then(
+      () => ({ status: "resolved" as const }),
+      (error) => ({ status: "rejected" as const, error }),
+    );
+
+    const result = await Promise.race([
+      runPromise,
+      delay(500).then(() => ({ status: "timeout" as const })),
+    ]);
+
+    // The stdin write failure must not crash the process; run() surfaces the
+    // exit code as a normal rejection instead.
+    expect(result.status).toBe("rejected");
+    if (result.status === "rejected") {
+      expect(result.error).toBeInstanceOf(Error);
+      expect((result.error as Error).message).toMatch(/Codex Exec exited/);
     }
   });
 
