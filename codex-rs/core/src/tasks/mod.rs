@@ -443,6 +443,7 @@ impl Session {
             task,
             cancellation_token,
             turn_context: Arc::clone(&turn_context),
+            step_context: None,
             turn_extension_data,
             _agent_execution_guard: agent_execution_guard,
             _timer: timer,

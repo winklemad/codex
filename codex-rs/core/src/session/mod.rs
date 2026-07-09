@@ -2056,6 +2056,27 @@ impl Session {
         ))
     }
 
+    pub(crate) async fn set_active_step_context(&self, step_context: Arc<StepContext>) {
+        let mut active = self.active_turn.lock().await;
+        let Some(task) = active.as_mut().and_then(|turn| turn.task.as_mut()) else {
+            return;
+        };
+        if task.turn_context.sub_id == step_context.turn.sub_id {
+            task.step_context = Some(step_context);
+        }
+    }
+
+    async fn active_step_context_and_cancellation_token(
+        &self,
+    ) -> Option<(Arc<StepContext>, CancellationToken)> {
+        let active = self.active_turn.lock().await;
+        let task = active.as_ref()?.task.as_ref()?;
+        Some((
+            Arc::clone(task.step_context.as_ref()?),
+            task.cancellation_token.child_token(),
+        ))
+    }
+
     pub(crate) async fn record_execpolicy_amendment_message(
         &self,
         sub_id: &str,
