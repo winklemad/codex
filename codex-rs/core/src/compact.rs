@@ -85,8 +85,16 @@ pub(crate) async fn build_compaction_initial_context(
     }
 }
 
-pub(crate) fn should_use_remote_compact_task(provider: &ModelProviderInfo) -> bool {
-    provider.supports_remote_compaction()
+pub(crate) fn should_use_remote_compact_task(
+    provider: &ModelProviderInfo,
+    compact_prompt: Option<&str>,
+) -> bool {
+    // Remote compaction summarizes with a server-side prompt and exposes no slot for a
+    // client-supplied one, so a configured `compact_prompt` (and its
+    // `experimental_compact_prompt_file` alias, which resolves into the same field) is only
+    // honored by local compaction. Fall back to local whenever a custom prompt is set so the
+    // documented setting is not silently ignored for providers that support remote compaction.
+    provider.supports_remote_compaction() && compact_prompt.is_none()
 }
 
 pub(crate) async fn run_inline_auto_compact_task(

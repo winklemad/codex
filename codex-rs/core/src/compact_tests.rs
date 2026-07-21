@@ -279,7 +279,13 @@ fn should_use_remote_compact_task_for_azure_provider() {
         supports_websockets: false,
     };
 
-    assert!(should_use_remote_compact_task(&provider));
+    assert!(should_use_remote_compact_task(&provider, None));
+    // A configured compact_prompt is only honored by local compaction, so it must force the
+    // local path even when the provider otherwise supports remote compaction.
+    assert!(!should_use_remote_compact_task(
+        &provider,
+        Some("custom summary prompt"),
+    ));
 }
 #[tokio::test]
 async fn process_compacted_history_replaces_developer_messages() {
